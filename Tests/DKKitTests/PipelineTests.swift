@@ -62,6 +62,7 @@ final class PipelineTests: XCTestCase {
     }
 
     func testDepthPackingRoundTrips() throws {
+        try TestEnvironment.requireGPU()
         guard let textures = FrameTextures() else { throw XCTSkip("no Metal device") }
         let depth = Self.fixtureDepth()
         let commandBuffer = textures.queue.makeCommandBuffer()!
@@ -89,6 +90,7 @@ final class PipelineTests: XCTestCase {
     }
 
     func testColorizedDepthMarksInvalidBlack() throws {
+        try TestEnvironment.requireGPU()
         guard let textures = FrameTextures() else { throw XCTSkip("no Metal device") }
         let depth = Self.fixtureDepth()
         let commandBuffer = textures.queue.makeCommandBuffer()!
@@ -109,6 +111,7 @@ final class PipelineTests: XCTestCase {
     /// Publishes a texture on a Syphon server and reads it back through a
     /// Syphon client in the same process: the same path TouchDesigner takes.
     func testSyphonRoundTrip() throws {
+        try TestEnvironment.requireGPU()
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else { throw XCTSkip("no Metal device") }
         let width = 64, height = 32
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
@@ -164,6 +167,7 @@ final class PipelineTests: XCTestCase {
 
 final class XYTableTests: XCTestCase {
     func testXYTablePacksUnitRays() throws {
+        try TestEnvironment.requireGPU()
         guard let textures = FrameTextures() else { throw XCTSkip("no Metal device") }
         let json = PipelineTests.fixture("calibration.json")
         var text = [CChar](repeating: 0, count: json.count + 1)
@@ -202,6 +206,7 @@ final class XYTableTests: XCTestCase {
 
 final class OutputPipelinePreviewTests: XCTestCase {
     func testPreviewsExistWhateverTheOutputsAre() throws {
+        try TestEnvironment.requireGPU()
         guard let pipeline = OutputPipeline() else { throw XCTSkip("no Metal device") }
         var settings = OutputSettings()
         settings.streams = []            // nothing published on Syphon

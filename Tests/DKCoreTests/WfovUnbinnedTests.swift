@@ -37,7 +37,7 @@ final class WfovUnbinnedTests: XCTestCase {
         let ok: Bool = raw.withUnsafeBytes { bytes in
             let base = bytes.bindMemory(to: UInt8.self).baseAddress
             if metal {
-                guard let decoder = openk4a_metal_decoder_create() else { return false }
+                guard let decoder = TestEnvironment.metalDecoder() else { return false }
                 defer { openk4a_metal_decoder_destroy(decoder) }
                 return openk4a_metal_decode(decoder, model, base, raw.count, &depth, &ir)
             }

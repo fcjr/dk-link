@@ -2220,21 +2220,25 @@ static void depth_project(openk4a_depth_model_t *model, uint16_t *ir)
                 const __m256 a = _mm256_loadu_ps(ta + pixel);
                 const __m256 b = _mm256_loadu_ps(tb + pixel);
                 const __m256 c = _mm256_loadu_ps(tc + pixel);
-                /* The three terms of each row of the inverse matrix, fused
-                 * the way the scalar expression contracts: the first product
-                 * plain, the other two accumulated into it. */
-                const __m256 real = _mm256_fmadd_ps(vr2, c, _mm256_fmadd_ps(vr0, a, _mm256_mul_ps(vr1, b)));
-                const __m256 imaginary = _mm256_fmadd_ps(vi2, c, _mm256_fmadd_ps(vi0, a, _mm256_mul_ps(vi1, b)));
+                /* The three terms of each row of the inverse matrix, added in
+                 * the scalar expression's own order and rounded the same way:
+                 * the pass is held to its fixtures bit for bit, so no fused
+                 * step - the file turns FP contraction off for the same
+                 * reason. */
+                const __m256 real = _mm256_add_ps(
+                    _mm256_add_ps(_mm256_mul_ps(vr0, a), _mm256_mul_ps(vr1, b)), _mm256_mul_ps(vr2, c));
+                const __m256 imaginary = _mm256_add_ps(
+                    _mm256_add_ps(_mm256_mul_ps(vi0, a), _mm256_mul_ps(vi1, b)), _mm256_mul_ps(vi2, c));
                 const __m256 rotation_low = _mm256_loadu_ps(rotate + pixel * 2);
                 const __m256 rotation_high = _mm256_loadu_ps(rotate + pixel * 2 + 8);
                 const __m256 cosine =
                     _mm256_permutevar8x32_ps(_mm256_shuffle_ps(rotation_low, rotation_high, 0x88), deinterleave);
                 const __m256 sine =
                     _mm256_permutevar8x32_ps(_mm256_shuffle_ps(rotation_low, rotation_high, 0xDD), deinterleave);
-                const __m256 x = _mm256_fmsub_ps(real, cosine, _mm256_mul_ps(imaginary, sine));
-                const __m256 y = _mm256_fmadd_ps(real, sine, _mm256_mul_ps(cosine, imaginary));
+                const __m256 x = _mm256_sub_ps(_mm256_mul_ps(real, cosine), _mm256_mul_ps(imaginary, sine));
+                const __m256 y = _mm256_add_ps(_mm256_mul_ps(real, sine), _mm256_mul_ps(cosine, imaginary));
                 const __m256 magnitude =
-                    _mm256_sqrt_ps(_mm256_fmadd_ps(x, x, _mm256_mul_ps(y, y)));
+                    _mm256_sqrt_ps(_mm256_add_ps(_mm256_mul_ps(x, x), _mm256_mul_ps(y, y)));
                 const __m256 positive = _mm256_cmp_ps(magnitude, zero, _CMP_GT_OQ);
                 const __m256 inverse = _mm256_and_ps(_mm256_div_ps(_mm256_set1_ps(1.0f), magnitude), positive);
                 _mm256_storeu_ps(qx + pixel, _mm256_mul_ps(x, inverse));
@@ -2257,12 +2261,14 @@ static void depth_project(openk4a_depth_model_t *model, uint16_t *ir)
                 }
                 if (ir != NULL)
                 {
+                    /* The scalar expression's order: a*a + b*b + c*c - a*b -
+                     * a*c - b*c, each step rounded on its own. */
                     __m256 squared = _mm256_mul_ps(a, a);
-                    squared = _mm256_fmadd_ps(b, b, squared);
-                    squared = _mm256_fmadd_ps(c, c, squared);
-                    squared = _mm256_fnmadd_ps(a, b, squared);
-                    squared = _mm256_fnmadd_ps(a, c, squared);
-                    squared = _mm256_fnmadd_ps(b, c, squared);
+                    squared = _mm256_add_ps(squared, _mm256_mul_ps(b, b));
+                    squared = _mm256_add_ps(squared, _mm256_mul_ps(c, c));
+                    squared = _mm256_sub_ps(squared, _mm256_mul_ps(a, b));
+                    squared = _mm256_sub_ps(squared, _mm256_mul_ps(a, c));
+                    squared = _mm256_sub_ps(squared, _mm256_mul_ps(b, c));
                     const __m256 amplitude =
                         _mm256_mul_ps(two_thirds, _mm256_sqrt_ps(_mm256_max_ps(squared, zero)));
                     _mm256_storeu_ps(model->ir_amp + pixel,
@@ -2581,7 +2587,7 @@ static void depth_block(const openk4a_depth_model_t *model, int row, int column,
                 const __m256 ny = _mm256_loadu_ps(ny_row + at);
                 const __m256 nm = _mm256_loadu_ps(nm_row + at);
                 const __m256 present = _mm256_cmp_ps(nm, zero, _CMP_GT_OQ);
-                const __m256 cosine = _mm256_fmadd_ps(cx, nx, _mm256_mul_ps(cy, ny));
+                const __m256 cosine = _mm256_add_ps(_mm256_mul_ps(cx, nx), _mm256_mul_ps(cy, ny));
                 __m256 where = _mm256_mul_ps(_mm256_add_ps(cosine, one), scale);
                 where = _mm256_max_ps(where, zero);
                 where = _mm256_min_ps(where, highest_entry);

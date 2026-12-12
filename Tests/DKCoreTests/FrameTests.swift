@@ -208,7 +208,7 @@ final class FrameTests: XCTestCase {
 
     /// The Metal pass gives the CPU pass's answer on the recorded frame.
     func testMetalDecodeMatchesCPU() throws {
-        guard let decoder = openk4a_metal_decoder_create() else { throw XCTSkip("no Metal device") }
+        guard let decoder = TestEnvironment.metalDecoder() else { throw XCTSkip("no Metal device") }
         defer { openk4a_metal_decoder_destroy(decoder) }
         let raw = Self.fixture("nfov_unbinned.raw")
         let golden = Self.readPGM(Self.fixture("nfov_unbinned.depth.pgm"))

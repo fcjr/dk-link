@@ -31,6 +31,7 @@ final class MetalTransformationTests: XCTestCase {
 
     func testPointCloudMatchesCPU() throws {
         let calibration = Self.calibration(K4A_COLOR_RESOLUTION_720P)
+        try TestEnvironment.requireGPU()
         guard let metal = MetalTransformation(calibration: calibration) else { throw XCTSkip("no Metal device") }
         let cpu = try XCTUnwrap(DKTransformation(calibration: calibration))
         let depth = PipelineTests.fixtureDepth()
@@ -54,6 +55,7 @@ final class MetalTransformationTests: XCTestCase {
 
     func testDepthToColorMatchesCPU() throws {
         let calibration = Self.calibration(K4A_COLOR_RESOLUTION_720P)
+        try TestEnvironment.requireGPU()
         guard let metal = MetalTransformation(calibration: calibration) else { throw XCTSkip("no Metal device") }
         let cpu = try XCTUnwrap(DKTransformation(calibration: calibration))
         let depth = PipelineTests.fixtureDepth()
@@ -119,6 +121,7 @@ final class MetalTransformationTests: XCTestCase {
 
     func testColorToDepthMatchesCPU() throws {
         let calibration = Self.calibration(K4A_COLOR_RESOLUTION_720P)
+        try TestEnvironment.requireGPU()
         guard let metal = MetalTransformation(calibration: calibration) else { throw XCTSkip("no Metal device") }
         let depth = PipelineTests.fixtureDepth()
         let color = Self.gradient(width: 1280, height: 720)
@@ -146,6 +149,7 @@ final class MetalTransformationTests: XCTestCase {
 
     func testTimingsAt2160p() throws {
         let calibration = Self.calibration(K4A_COLOR_RESOLUTION_2160P)
+        try TestEnvironment.requireGPU()
         guard let metal = MetalTransformation(calibration: calibration) else { throw XCTSkip("no Metal device") }
         let cpu = try XCTUnwrap(DKTransformation(calibration: calibration))
         let depth = PipelineTests.fixtureDepth()

@@ -80,7 +80,7 @@ final class OracleParityTests: XCTestCase {
         XCTAssertGreaterThan(a.recall, recallAtLeast, "\(name) recall \(a.recall)")
         XCTAssertEqual(a.irRatio, 1.0, accuracy: 0.015, "\(name) IR ratio \(a.irRatio)")
 
-        if let metal = openk4a_metal_decoder_create() {
+        if let metal = TestEnvironment.metalDecoder() {
             let gpu = Self.decode(mode: mode, raw: raw, metal: metal)
             openk4a_metal_decoder_destroy(metal)
             XCTAssertEqual(gpu.depth, cpu.depth, "\(name): Metal depth differs from the CPU pass")

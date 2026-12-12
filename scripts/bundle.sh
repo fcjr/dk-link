@@ -28,17 +28,44 @@ notarize() {
 }
 VERSION="$(cat VERSION 2>/dev/null || echo 0.1.0)"
 STAMP="$VERSION+$(git rev-parse --short HEAD 2>/dev/null || echo local)"
-swift build -c release --product DKLinkApp
-swift build -c release --product DKLinkTD
-swift build -c release --product dklink
-BIN="$(swift build -c release --show-bin-path)"
+
+# Universal: each slice is built on its own and the Mach-O files are merged
+# below; everything Sparkle ships is already universal in its xcframework.
+# Every Intel Mac that runs the deployment target (macOS 14) has AVX2 and FMA
+# (both arrived with Haswell), and the x86_64 slice is built with both:
+# - AVX2 is what the depth pass's vector path needs. The pass stays
+#   bit-identical to its scalar path: its intrinsics add and multiply
+#   separately and the file turns FP contraction off. (The one fused
+#   instruction the compiler emits there is its expansion of
+#   fmodf(x, 2.0f) on a whole number, where every step is exact.)
+# - FMA makes the rest of the C code round the way the arm64 slice does.
+#   clang contracts a*b + c into one fused operation wherever the target has
+#   FMA, which arm64 always does; without it x86_64 rounds twice, and in
+#   openk4a_calibration.c's unprojection that moved radialToZ by a unit on
+#   1991 entries and a WFOV unbinned depth pixel by 0.1 mm. With it the two
+#   slices decode the fixtures to the same bits.
+MIN=14.0
+ARCHS="arm64 x86_64"
+for arch in $ARCHS; do
+  triple="${arch}-apple-macosx${MIN}"
+  FLAGS=""
+  [ "$arch" = x86_64 ] && FLAGS="-Xcc -mavx2 -Xcc -mfma"
+  # shellcheck disable=SC2086
+  swift build -c release --triple "$triple" $FLAGS --product DKLinkApp
+  # shellcheck disable=SC2086
+  swift build -c release --triple "$triple" $FLAGS --product DKLinkTD
+  # shellcheck disable=SC2086
+  swift build -c release --triple "$triple" $FLAGS --product dklink
+done
+BIN="$(swift build -c release --triple arm64-apple-macosx${MIN} --show-bin-path)"
+BIN_X86="$(swift build -c release --triple x86_64-apple-macosx${MIN} --show-bin-path)"
 APP="$OUT/DK Link.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN/DKLinkApp" "$APP/Contents/MacOS/DK Link"
+lipo -create -output "$APP/Contents/MacOS/DK Link" "$BIN/DKLinkApp" "$BIN_X86/DKLinkApp"
 # The command-line tool rides along so Sparkle updates it with the app and the
 # Homebrew cask can link it onto PATH.
-cp "$BIN/dklink" "$APP/Contents/MacOS/dklink"
+lipo -create -output "$APP/Contents/MacOS/dklink" "$BIN/dklink" "$BIN_X86/dklink"
 mkdir -p "$APP/Contents/Frameworks"
 ditto "$BIN/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
 # SwiftPM resource bundles the app loads at run time.
@@ -76,7 +103,10 @@ PLIST
 # file is not allowed under PlugIns); they are signed before the app, and the app
 # installs them from there.
 mkdir -p "$APP/Contents/Resources/TouchDesigner"
-touchdesigner/plugin/build.sh --lib "$BIN/libDKLinkTD.dylib" --out "$(cd "$APP/Contents/Resources/TouchDesigner" && pwd)" --stamp "$STAMP" >/dev/null
+# Absolute: the plugin build script cds into its own directory before using it.
+TD_LIB="$(cd "$OUT" && pwd)/libDKLinkTD.dylib"
+lipo -create -output "$TD_LIB" "$BIN/libDKLinkTD.dylib" "$BIN_X86/libDKLinkTD.dylib"
+touchdesigner/plugin/build.sh --lib "$TD_LIB" --out "$(cd "$APP/Contents/Resources/TouchDesigner" && pwd)" --stamp "$STAMP" >/dev/null
 [ -f "$APP/Contents/Resources/TouchDesigner/DK Link/VERSION" ] || { echo "TouchDesigner plugin did not build" >&2; exit 1; }
 cat > "$OUT/entitlements.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -108,6 +138,16 @@ else
   codesign --force --deep --sign - "$APP"
 fi
 codesign --verify --deep --strict "$APP"
+# Nothing in the bundle may quietly lose a slice; the TD plugin builds its own
+# bundles, so check them here rather than trusting their build script.
+for f in "$APP/Contents/MacOS/DK Link" "$APP/Contents/MacOS/dklink" \
+         "$APP/Contents/Resources/TouchDesigner/DK Link/DKLinkTOP.plugin/Contents/MacOS/DKLinkTOP" \
+         "$APP/Contents/Resources/TouchDesigner/DK Link/DKLinkCHOP.plugin/Contents/MacOS/DKLinkCHOP" \
+         "$APP/Contents/Resources/TouchDesigner/DK Link/DKLinkTOP.plugin/Contents/Frameworks/libDKLinkTD.dylib"; do
+  archs="$(lipo -archs "$f")"
+  printf '%s\n' "$archs" | grep -q arm64 && printf '%s\n' "$archs" | grep -q x86_64 ||
+    { echo "not universal: $f ($archs)" >&2; exit 1; }
+done
 echo "built $APP"
 if [ -n "$NOTARIZE" ]; then
   # Staple the app itself too, so a copy Sparkle installs verifies offline.

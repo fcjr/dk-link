@@ -36,12 +36,19 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-MIN=12.0
-CXX="clang++ -std=c++17 -O2 -mmacosx-version-min=$MIN -DMACOS -I$PLUGIN_DIR -I$PLUGIN_DIR/sdk"
+# Same floor as Package.swift's .macOS(.v14) and the app's
+# LSMinimumSystemVersion: the operators link libDKLinkTD.dylib, which SwiftPM
+# builds for 14.0, so claiming anything lower would only produce a binary the
+# system refuses to load.
+MIN=14.0
+# Universal, to match the app: the operators are only ever used on a machine
+# with TouchDesigner on it, but the bundle they ride in has both slices.
+ARCHS="-arch arm64 -arch x86_64"
+CXX="clang++ -std=c++17 -O2 $ARCHS -mmacosx-version-min=$MIN -DMACOS -I$PLUGIN_DIR -I$PLUGIN_DIR/sdk"
 
 mkdir -p "$PLUGIN_DIR/build/stub"
 if [ "$STUB" = 1 ]; then
-  clang -O2 -mmacosx-version-min=$MIN -dynamiclib -install_name @rpath/libDKLinkTD.dylib \
+  clang -O2 $ARCHS -mmacosx-version-min=$MIN -dynamiclib -install_name @rpath/libDKLinkTD.dylib \
     -I"$PLUGIN_DIR" -o "$PLUGIN_DIR/build/stub/libDKLinkTD.dylib" "$PLUGIN_DIR/stub/dklinktd_stub.c"
   LIB="$PLUGIN_DIR/build/stub/libDKLinkTD.dylib"
 elif [ -z "$LIB" ]; then

@@ -10,7 +10,6 @@ cask "dk-link" do
   homepage "https://github.com/fcjr/dk-link"
 
   depends_on macos: :sonoma
-  depends_on arch: :arm64
 
   auto_updates true
 

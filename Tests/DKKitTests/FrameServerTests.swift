@@ -76,6 +76,7 @@ final class FrameServerTests: XCTestCase {
     }
 
     func testSlowClientDropsRatherThanQueues() throws {
+        if TestEnvironment.skipTiming { throw XCTSkip("timing tests are off (DKLINK_SKIP_TIMING_TESTS)") }
         // Publishing many frames to a connected-but-not-reading client must not
         // block the publisher or grow unbounded.
         let path = tempSocket()
@@ -95,6 +96,7 @@ final class FrameServerTests: XCTestCase {
     func testProducerBytesMatchDirectConversion() throws {
         // The producer's depth bytes equal a straight uint16->float conversion,
         // so local mode and the socket carry the same numbers.
+        try TestEnvironment.requireGPU()
         guard let device = MTLCreateSystemDefaultDevice() else { throw XCTSkip("no Metal") }
         _ = device
         let depth = PipelineTests.fixtureDepth()
